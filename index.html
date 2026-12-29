@@ -528,8 +528,8 @@ let shareBusy = false, shareAgain = false, shareWait = 0, shareBad = "", shareQu
 const writing = () => !document.hidden && ($("dialog").open || !!document.activeElement?.closest?.("main input, main textarea, main select"));
 function shareSoon(ms = 1200) { if (shareQuiet || !canShare() || !shareRead()) return; clearTimeout(shareWait); shareWait = setTimeout(syncNow, ms); }
 /* Take in what the other device saved. Both saves happen together, with nothing in between, so nothing can be counted twice. */
-function takeIn(got, rev) {
-  const now = shareRead(); if (!now || now.rev !== rev) return false; catchUp();
+function takeIn(got, rev, box) {
+  const now = shareRead(); if (now?.id !== box || now.rev !== rev) return false; catchUp();
   const mine = copyOf(S), theirs = copyOf(fill(got.x.plans)), sent = [...now.pending || []].reverse().find((p) => got.x.seen.includes(p.id)), next = merge3(sent ? sent.base : now.base, mine, theirs), pin = S.pin?.hash;
   shareQuiet = true; S = next; keep(); if (!trouble) try { shareWrite({ ...now, rev: got.rev, base: theirs, seen: got.x.seen, pending: [] }); } catch { trouble = true; }
   if (trouble) { S = mine; keep(); shareQuiet = false; throw new Error("full"); } shareQuiet = false;
@@ -538,13 +538,13 @@ function takeIn(got, rev) {
 async function shareRound() {
   for (let i = 0; i < 6; i++) {
     let st = shareRead(); if (!st || st.gone) return;
-    const got = await call(st, "GET", null, `?rev=${st.rev}`); if (got.status === 404) { shareWrite({ ...shareRead(), gone: true }); return; } if (got.status !== 200) throw new Error("busy");
-    if (got.rev !== st.rev) { got.x = await unseal(st, got.data); if (!valid(got.x.plans) || !Array.isArray(got.x.seen)) throw new Error("odd"); if (writing()) { shareSoon(4000); return; } if (!takeIn(got, st.rev)) continue; }
+    const got = await call(st, "GET", null, `?rev=${st.rev}`); if (got.status === 404) { const n = shareRead(); if (n?.id === st.id) shareWrite({ ...n, gone: true }); return; } // sharing may have been stopped while we waited if (got.status !== 200) throw new Error("busy");
+    if (got.rev !== st.rev) { got.x = await unseal(st, got.data); if (!valid(got.x.plans) || !Array.isArray(got.x.seen)) throw new Error("odd"); if (writing()) { shareSoon(4000); return; } if (!takeIn(got, st.rev, st.id)) continue; }
     st = shareRead(); if (!st) return; catchUp(); const mine = copyOf(S); if (same(mine, st.base)) { shareWrite({ ...st, at: Date.now() }); return; }
     const mark = id() + id(), seen = [...st.seen || [], mark].slice(-40), data = await seal(st, { plans: mine, seen }); if (data.length > 1.7e6) throw new Error("big");
-    const before = shareRead(); if (!before || before.rev !== st.rev) continue; shareWrite({ ...before, pending: [...before.pending || [], { id: mark, base: mine }].slice(-3) }); // if the answer gets lost, this says what was sent
+    const before = shareRead(); if (before?.id !== st.id) return; if (before.rev !== st.rev) continue; shareWrite({ ...before, pending: [...before.pending || [], { id: mark, base: mine }].slice(-3) }); // if the answer gets lost, this says what was sent
     const r = await call(st, "PUT", { rev: st.rev, data }); if (r.status === 409) continue; if (r.status !== 200) throw new Error("busy");
-    const after = shareRead(); if (!after) return; if (after.rev !== st.rev) continue; shareWrite({ ...after, rev: r.rev, base: mine, seen, pending: [], at: Date.now() }); if (same(copyOf(S), mine)) return;
+    const after = shareRead(); if (after?.id !== st.id) return; if (after.rev !== st.rev) continue; shareWrite({ ...after, rev: r.rev, base: mine, seen, pending: [], at: Date.now() }); if (same(copyOf(S), mine)) return;
   }
   shareSoon(3000);
 }
