@@ -1,7 +1,7 @@
 {
  "name": "Daybreak",
  "short_name": "Daybreak",
- "description": "A private daily planner. Plans stay on your device.",
+ "description": "A private daily planner.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
